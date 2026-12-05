@@ -16,6 +16,7 @@ from unittest import mock
 
 import pytest
 
+from kiro_crew.testing.wait import default_timeout
 from auto_improvement.backend import (
     clone_setup,
 )
@@ -33,10 +34,6 @@ from test_ai_backend_routes_coverage import FakeSupervisor, _json_of, _request
 
 URL = "https://github.com/o/r"
 
-#: Bound on each fixture git call: a stalled child fails here, well inside the
-#: test timeout, instead of losing the worker.
-_GIT_TIMEOUT_S = 30
-
 
 def _git(*args: str, cwd: Path) -> str:
     return subprocess.run(
@@ -46,7 +43,7 @@ def _git(*args: str, cwd: Path) -> str:
         capture_output=True,
         text=True,
         encoding="utf-8",
-        timeout=_GIT_TIMEOUT_S,
+        timeout=default_timeout(),
     ).stdout.strip()
 
 
