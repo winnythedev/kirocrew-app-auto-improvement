@@ -79,6 +79,8 @@ describe('Discuss buttons report a chat that could not be started', () => {
   it('shows the reason when the ruler discussion cannot create its slot', async () => {
     chat.createSlot.mockRejectedValue(new Error('chat is unavailable right now'))
     mountPage()
+    // The folder name comes from /config and the button from /ruler: wait for both.
+    await screen.findByText('zzq/fabric')
     await screen.findByText(/p95 latency/)
     fireEvent.click(screen.getByRole('button', { name: 'Discuss the ruler' }))
     expect(await screen.findByText(/chat is unavailable right now/)).toBeTruthy()
@@ -95,6 +97,8 @@ describe('Discuss buttons report a chat that could not be started', () => {
   it('shows the reason under the finding whose discussion cannot create its slot', async () => {
     chat.createSlot.mockRejectedValue(new Error('slot create refused'))
     mountPage()
+    // The folder name comes from /config: wait for it before pressing.
+    await screen.findByText('zzq/fabric')
     const buttons = await screen.findAllByRole('button', { name: 'Discuss this finding' })
     expect(buttons).toHaveLength(FINDINGS.length)
     const pressed = buttons[buttons.length - 1]
@@ -105,9 +109,53 @@ describe('Discuss buttons report a chat that could not be started', () => {
     expect(screen.getAllByRole('alert')).toHaveLength(1)
   })
 
+  it('shows each failure beside its own button when two opens overlap', async () => {
+    let rejectRuler: (e: Error) => void = () => {}
+    chat.createSlot
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectRuler = reject }))
+      .mockRejectedValueOnce(new Error('slot create refused'))
+    mountPage()
+    await screen.findByText('zzq/fabric')
+    await screen.findByText(/p95 latency/)
+    fireEvent.click(screen.getByRole('button', { name: 'Discuss the ruler' }))
+    await waitFor(() => expect(chat.createSlot).toHaveBeenCalledTimes(1))
+    const finding = (await screen.findAllByRole('button', { name: 'Discuss this finding' }))[0]
+    fireEvent.click(finding)
+    const row = finding.closest('li') as HTMLElement
+    await within(row).findByText(/slot create refused/)
+    rejectRuler(new Error('ruler chat refused'))
+    const rulerReason = await screen.findByText(/ruler chat refused/)
+    // The ruler's failure lands in the ruler card, never under the finding row.
+    expect(rulerReason.closest('li')).toBeNull()
+    expect(within(row).queryByRole('alert')).toBeNull()
+  })
+
+  it('still shows the reason when the repository loads while the open is pending', async () => {
+    let releaseConfig: () => void = () => {}
+    const configHeld = new Promise<void>((resolve) => { releaseConfig = resolve })
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes('/config')) await configHeld
+      return respond(String(input), init)
+    }))
+    // Before /config answers, the page names the repository 'repository'.
+    chat.listChatFolders.mockResolvedValue([{ id: 'f0', name: 'Auto-Improve - repository', parent_id: '' }])
+    let rejectRuler: (e: Error) => void = () => {}
+    chat.createSlot.mockImplementationOnce(() => new Promise((_, reject) => { rejectRuler = reject }))
+    mountPage()
+    await screen.findByText(/p95 latency/)
+    fireEvent.click(screen.getByRole('button', { name: 'Discuss the ruler' }))
+    await waitFor(() => expect(chat.createSlot).toHaveBeenCalledTimes(1))
+    releaseConfig()
+    await screen.findByText('zzq/fabric')
+    rejectRuler(new Error('chat is unavailable right now'))
+    expect(await screen.findByText(/chat is unavailable right now/)).toBeTruthy()
+  })
+
   it('shows the reason when the host declines the first turn', async () => {
     chat.sendSeed.mockResolvedValue({ status: 'refused', reason: 'host is busy' })
     mountPage()
+    // The folder name comes from /config and the button from /ruler: wait for both.
+    await screen.findByText('zzq/fabric')
     await screen.findByText(/p95 latency/)
     fireEvent.click(screen.getByRole('button', { name: 'Discuss the ruler' }))
     expect(await screen.findByText(/host is busy/)).toBeTruthy()
@@ -117,6 +165,8 @@ describe('Discuss buttons report a chat that could not be started', () => {
   it('clears the reason when a later try starts the chat', async () => {
     chat.createSlot.mockRejectedValueOnce(new Error('chat is unavailable right now'))
     mountPage()
+    // The folder name comes from /config and the button from /ruler: wait for both.
+    await screen.findByText('zzq/fabric')
     await screen.findByText(/p95 latency/)
     const discuss = screen.getByRole('button', { name: 'Discuss the ruler' })
     fireEvent.click(discuss)
@@ -128,6 +178,8 @@ describe('Discuss buttons report a chat that could not be started', () => {
 
   it('shows nothing when the chat starts', async () => {
     mountPage()
+    // The folder name comes from /config and the button from /ruler: wait for both.
+    await screen.findByText('zzq/fabric')
     await screen.findByText(/p95 latency/)
     fireEvent.click(screen.getByRole('button', { name: 'Discuss the ruler' }))
     await waitFor(() => expect(stubOpenChat).toHaveBeenCalledWith({ slotKey: 'slot-1' }))
